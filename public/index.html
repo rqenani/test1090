@@ -1,0 +1,195 @@
+
+<!DOCTYPE html>
+<html lang="sq">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Bibloteka – Portali i Librave (Lite)</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-slate-50 text-slate-900">
+  <header class="bg-white shadow sticky top-0 z-10">
+    <div class="max-w-5xl mx-auto px-4 py-3 flex items-center justify-between">
+      <h1 class="text-2xl font-bold">📚 Bibloteka (Lite)</h1>
+      <nav class="flex gap-2">
+        <button id="toggleAdd" class="px-3 py-2 rounded bg-blue-600 text-white">Shto Libër</button>
+        <button id="toggleRequest" class="px-3 py-2 rounded bg-amber-600 text-white">Kërko Libër</button>
+      </nav>
+    </div>
+  </header>
+
+  <!-- ticker -->
+  <div class="bg-blue-700 text-white">
+    <div class="max-w-5xl mx-auto px-4 py-2">
+      <marquee id="ticker">Mirësevini në Bibloteka!</marquee>
+    </div>
+  </div>
+
+  <main class="max-w-5xl mx-auto px-4 py-6 space-y-8">
+    <!-- Search -->
+    <section class="bg-white p-4 rounded-xl shadow">
+      <h2 class="text-xl font-semibold mb-3">Kërko në databazë</h2>
+      <div class="flex gap-2">
+        <input id="q" class="flex-1 border rounded px-3 py-2" placeholder="Titull ose Autor...">
+        <button id="search" class="px-4 py-2 rounded bg-slate-900 text-white">Kërko</button>
+      </div>
+      <div id="results" class="grid sm:grid-cols-2 md:grid-cols-3 gap-4 mt-4"></div>
+    </section>
+
+    <!-- Add book form -->
+    <section id="addSection" class="bg-white p-4 rounded-xl shadow hidden">
+      <h2 class="text-xl font-semibold mb-3">Shto libër + inventar</h2>
+      <form id="bookForm" class="grid md:grid-cols-2 gap-3">
+        <input class="border rounded px-3 py-2" name="title" placeholder="Titulli" required>
+        <input class="border rounded px-3 py-2" name="author" placeholder="Autori">
+        <input class="border rounded px-3 py-2 md:col-span-2" name="cover_url" placeholder="URL e kopertinës">
+        <input class="border rounded px-3 py-2 md:col-span-2" name="description" placeholder="Përshkrim i shkurtër">
+        <input class="border rounded px-3 py-2" name="quantity" type="number" placeholder="Sasia (p.sh. 5)">
+        <input class="border rounded px-3 py-2" name="price" type="number" placeholder="Çmimi (lekë)">
+        <input class="border rounded px-3 py-2" name="owner_name" placeholder="Emri i tregtarit" required>
+        <input class="border rounded px-3 py-2" name="owner_phone" placeholder="Telefoni" required>
+        <input class="border rounded px-3 py-2 md:col-span-2" name="owner_email" type="email" placeholder="Email" required>
+        <button class="px-4 py-2 rounded bg-green-600 text-white md:col-span-2">Publiko</button>
+      </form>
+    </section>
+
+    <!-- Request book form -->
+    <section id="requestSection" class="bg-white p-4 rounded-xl shadow hidden">
+      <h2 class="text-xl font-semibold mb-3">Kërko një libër</h2>
+      <form id="requestForm" class="grid md:grid-cols-2 gap-3">
+        <input class="border rounded px-3 py-2 md:col-span-2" name="title" placeholder="Titulli i librit që kërkon">
+        <input class="border rounded px-3 py-2 md:col-span-2" name="requester_name" placeholder="Emri yt" required>
+        <button class="px-4 py-2 rounded bg-amber-600 text-white md:col-span-2">Dërgo kërkesën</button>
+      </form>
+    </section>
+
+    <!-- Inventory -->
+    <section class="bg-white p-4 rounded-xl shadow">
+      <h2 class="text-xl font-semibold mb-3">📦 Inventari</h2>
+      <div id="inventory" class="grid sm:grid-cols-2 md:grid-cols-3 gap-4"></div>
+    </section>
+  </main>
+
+  <!-- Simple modal for comments -->
+  <dialog id="commentsModal" class="rounded-xl p-0 w-full max-w-2xl">
+    <div class="p-4 border-b flex items-center justify-between">
+      <h3 id="modalTitle" class="text-lg font-semibold">Komente</h3>
+      <form method="dialog"><button class="px-3 py-1 rounded bg-slate-200">Mbyll</button></form>
+    </div>
+    <div class="p-4 space-y-4">
+      <div id="commentsList" class="space-y-2 max-h-64 overflow-auto"></div>
+      <form id="commentForm" class="grid grid-cols-1 gap-2">
+        <input type="hidden" name="book_id" id="commentBookId">
+        <input class="border rounded px-3 py-2" name="user_name" placeholder="Emri yt" required>
+        <textarea class="border rounded px-3 py-2" name="content" placeholder="Komenti yt..." required></textarea>
+        <button class="px-3 py-2 rounded bg-slate-900 text-white">Shto koment</button>
+      </form>
+    </div>
+  </dialog>
+
+  <script>
+    const $ = sel => document.querySelector(sel);
+    const API = p => p;
+
+    async function loadTicker() {
+      const r = await fetch(API("/api/notifications"));
+      const data = await r.json();
+      $("#ticker").textContent = (data||[]).map(n => n.message).join("  |  ") || "Mirësevini në Bibloteka!";
+    }
+
+    async function loadInventory() {
+      const r = await fetch(API("/api/inventory"));
+      const data = await r.json();
+      $("#inventory").innerHTML = (data||[]).map(item => `
+        <div class="border rounded-lg p-3 bg-white">
+          <div class="flex gap-3">
+            <img src="\${item.cover_url || 'https://placehold.co/96x128?text=Libri'}" class="w-24 h-32 object-cover rounded">
+            <div class="flex-1">
+              <div class="font-bold">\${item.title}</div>
+              <div class="text-sm text-slate-600">\${item.author||""}</div>
+              <div class="mt-2 text-sm">💰 <b>\${item.price ?? 0}</b> lekë &nbsp;&nbsp; 📦 <b>\${item.quantity}</b> copë</div>
+              <div class="mt-2 text-sm">👤 \${item.owner_name} — <a class="text-blue-700" href="tel:\${item.owner_phone}">\${item.owner_phone}</a> — <a class="text-blue-700" href="mailto:\${item.owner_email}">\${item.owner_email}</a></div>
+              <button data-bookid="\${item.book_id}" data-title="\${item.title}" class="mt-3 px-3 py-1 rounded bg-slate-900 text-white open-comments">Komente</button>
+            </div>
+          </div>
+        </div>
+      `).join("");
+      document.querySelectorAll(".open-comments").forEach(btn => btn.addEventListener("click", () => openComments(btn.dataset.bookid, btn.dataset.title)));
+    }
+
+    async function searchBooks() {
+      const q = $("#q").value.trim();
+      const r = await fetch(API("/api/books" + (q ? ("?q="+encodeURIComponent(q)) : "")));
+      const data = await r.json();
+      $("#results").innerHTML = (data||[]).map(b => `
+        <div class="border rounded-lg p-3 bg-white">
+          <img src="\${b.cover_url || 'https://placehold.co/96x128?text=Libri'}" class="w-full h-40 object-cover rounded mb-2">
+          <div class="font-bold">\${b.title}</div>
+          <div class="text-sm text-slate-600">\${b.author||""}</div>
+          <button class="mt-2 px-3 py-1 rounded bg-slate-900 text-white" onclick="openComments(\${b.id}, '\${b.title.replace(/'/g, "\'")}')">Komente</button>
+        </div>
+      `).join("");
+    }
+
+    async function openComments(bookId, title) {
+      $("#modalTitle").textContent = "Komente — " + title;
+      $("#commentBookId").value = bookId;
+      const r = await fetch(API("/api/comments/" + bookId));
+      const data = await r.json();
+      $("#commentsList").innerHTML = (data||[]).map(c => `
+        <div class="border rounded p-2">
+          <div class="text-sm text-slate-500">\${new Date(c.created_at).toLocaleString()}</div>
+          <div class="font-semibold">\${c.user_name}</div>
+          <div>\${c.content}</div>
+        </div>
+      `).join("");
+      $("#commentsModal").showModal();
+    }
+
+    // handlers
+    $("#search").addEventListener("click", searchBooks);
+    $("#q").addEventListener("keydown", e => (e.key==="Enter") && ($("#search").click(), e.preventDefault()));
+
+    $("#bookForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const body = Object.fromEntries(new FormData(e.target).entries());
+      body.quantity = Number(body.quantity||0);
+      body.price = Number(body.price||0);
+      await fetch(API("/api/books"), { method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify(body)});
+      e.target.reset();
+      await Promise.all([loadInventory(), loadTicker(), searchBooks()]);
+      alert("U publikua me sukses!");
+    });
+
+    $("#commentForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const body = Object.fromEntries(new FormData(e.target).entries());
+      await fetch(API("/api/comments"), { method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify(body)});
+      e.target.reset();
+      openComments(body.book_id, $("#modalTitle").textContent.replace("Komente — ",""));
+    });
+
+    $("#requestForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const body = Object.fromEntries(new FormData(e.target).entries());
+      await fetch(API("/api/notify/buy"), { method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify(body)});
+      e.target.reset();
+      await loadTicker();
+      alert("Kërkesa u dërgua!");
+    });
+
+    $("#toggleAdd").addEventListener("click", () => {
+      $("#addSection").classList.toggle("hidden");
+      $("#requestSection").classList.add("hidden");
+    });
+    $("#toggleRequest").addEventListener("click", () => {
+      $("#requestSection").classList.toggle("hidden");
+      $("#addSection").classList.add("hidden");
+    });
+
+    // initial
+    loadTicker(); loadInventory(); searchBooks();
+    setInterval(loadTicker, 10000);
+  </script>
+</body>
+</html>
